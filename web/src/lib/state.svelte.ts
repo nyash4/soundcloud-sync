@@ -1,5 +1,5 @@
 import { ApiError, importLink as postImport } from './api';
-import { expandPlaylist } from './expand';
+import { expandPlaylist, probeTrack } from './expand';
 import { Connection, type ConnStatus } from './net';
 import { Player, type PlayerView } from './player';
 import type { Ack, Entry, ImportResult, NoticeLevel, Participant, RoomState, UnavailableItem } from './protocol';
@@ -239,7 +239,18 @@ export async function importUrl(url: string): Promise<void> {
   try {
     const request = { url, clientId: creds.clientId };
     let result = await postImport(roomId, creds.token, { ...request, commandId: crypto.randomUUID() });
-    if (result.needsClientExpansion && result.playlistUrl) {
+    if (result.trackProbeUrl) {
+      iv.progress = 'Проверяем трек в плеере SoundCloud…';
+      let trackId: number;
+      try {
+        trackId = await probeTrack(result.trackProbeUrl);
+      } catch {
+        throw new ApiError('track_probe_failed', 'Плеер SoundCloud не смог загрузить этот трек.');
+      }
+      result = await postImport(roomId, creds.token, {
+        ...request, commandId: crypto.randomUUID(), trackIds: [trackId],
+      });
+    } else if (result.needsClientExpansion && result.playlistUrl) {
       iv.progress = 'Открываем коллекцию в плеере…';
       let trackIds: number[];
       try {

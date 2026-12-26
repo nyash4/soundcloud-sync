@@ -247,6 +247,7 @@ impl Room {
             revision: self.revision,
             needs_client_expansion: false,
             playlist_url: None,
+            track_probe_url: None,
         };
         self.imports.insert(batch.command_id, response.clone());
         (Ok(response), self.finish(now))

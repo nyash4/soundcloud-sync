@@ -27,6 +27,8 @@ pub enum ImportError {
     Unsupported,
     #[error("collection exceeds the import limit")]
     TooLarge,
+    #[error("SoundCloud denied the oEmbed request")]
+    EmbedForbidden,
     #[error("SoundCloud request failed: {0}")]
     Upstream(String),
 }
@@ -59,6 +61,9 @@ pub enum Resolved {
     NeedsExpansion {
         collection: Collection,
         playlist_url: String,
+    },
+    NeedsTrackProbe {
+        track_url: String,
     },
 }
 

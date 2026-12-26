@@ -26,3 +26,18 @@ export async function expandPlaylist(url: string, onProgress: (count: number) =>
     widget.destroy();
   }
 }
+
+export async function probeTrack(url: string): Promise<number> {
+  const widget = new Widget();
+  try {
+    await widget.load(url);
+    const [sound, duration] = await Promise.all([widget.currentSound(), widget.duration()]);
+    const id = sound?.id;
+    if (typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0 || !duration || duration <= 0) {
+      throw new Error('track unavailable');
+    }
+    return id;
+  } finally {
+    widget.destroy();
+  }
+}

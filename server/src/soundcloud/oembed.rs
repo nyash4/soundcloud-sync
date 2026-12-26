@@ -31,6 +31,9 @@ async fn fetch(http: &reqwest::Client, target: &str) -> Result<Info, ImportError
         .query(&[("format", "json"), ("url", target)])
         .send()
         .await?;
+    if response.status() == reqwest::StatusCode::FORBIDDEN {
+        return Err(ImportError::EmbedForbidden);
+    }
     if !response.status().is_success() {
         return Err(status_error(response.status()));
     }
@@ -85,7 +88,24 @@ pub async fn resolve(
     track_ids: Option<&[u64]>,
     max_tracks: usize,
 ) -> Result<Resolved, ImportError> {
-    let mut info = fetch(http, &link.target()).await?;
+    let mut info = match fetch(http, &link.target()).await {
+        Err(ImportError::EmbedForbidden) => match link {
+            Link::Page {
+                url,
+                kind: Kind::Track,
+            } => match track_ids {
+                None => {
+                    return Ok(Resolved::NeedsTrackProbe {
+                        track_url: url.to_string(),
+                    });
+                }
+                Some([id]) => return resolve_widget_track(http, url, *id).await,
+                Some(_) => return Err(ImportError::EmbedForbidden),
+            },
+            _ => return Err(ImportError::EmbedForbidden),
+        },
+        result => result?,
+    };
     let permalink = match link {
         Link::Page { url, .. } => Some(url.to_string()),
         _ => None,
@@ -180,4 +200,70 @@ mod tests {
         let user = r#"<iframe src="https://w.soundcloud.com/player/?url=https%3A%2F%2Fapi.soundcloud.com%2Fusers%2F183"></iframe>"#;
         assert_eq!(embedded_resource(user), None);
     }
+}
+
+/// Check the widget ID against SoundCloud's own page before accepting it from the client.
+async fn resolve_widget_track(
+    http: &reqwest::Client,
+    page: &::url::Url,
+    id: u64,
+) -> Result<Resolved, ImportError> {
+    const MAX_PAGE_BYTES: usize = 2 * 1024 * 1024;
+    let mut response = http.get(page.clone()).send().await?;
+    if !response.status().is_success() {
+        return Err(status_error(response.status()));
+    }
+    let mut body = Vec::new();
+    while let Some(chunk) = response.chunk().await? {
+        if body.len() + chunk.len() > MAX_PAGE_BYTES {
+            return Err(ImportError::EmbedForbidden);
+        }
+        body.extend_from_slice(&chunk);
+    }
+
+    let html = std::str::from_utf8(&body).map_err(|_| ImportError::EmbedForbidden)?;
+    let track = widget_track(html, page.as_str(), id).ok_or(ImportError::EmbedForbidden)?;
+    Ok(Resolved::Tracks {
+        collection: None,
+        tracks: vec![track],
+        unavailable: Vec::new(),
+        missing: 0,
+    })
+}
+
+fn widget_track(html: &str, page: &str, id: u64) -> Option<TrackInfo> {
+    #[derive(Deserialize)]
+    struct WidgetTrack {
+        id: u64,
+        permalink_url: String,
+        title: String,
+        duration: u64,
+        artwork_url: Option<String>,
+        user: WidgetArtist,
+    }
+    #[derive(Deserialize)]
+    struct WidgetArtist {
+        username: String,
+    }
+
+    let (_, hydration) = html.split_once("<script>window.__sc_hydration = ")?;
+    let (hydration, _) = hydration.split_once("</script>")?;
+    let entries: Vec<serde_json::Value> =
+        serde_json::from_str(hydration.trim().trim_end_matches(';')).ok()?;
+    let sound = entries
+        .into_iter()
+        .find(|entry| entry["hydratable"] == "sound")?;
+    let sound: WidgetTrack = serde_json::from_value(sound["data"].clone()).ok()?;
+    if id == 0 || sound.id != id || sound.permalink_url != page || sound.duration == 0 {
+        return None;
+    }
+    Some(TrackInfo {
+        track_id: id,
+        permalink: page.to_owned(),
+        widget_url: page.to_owned(),
+        title: sound.title,
+        artist: sound.user.username,
+        duration_ms: Some(sound.duration),
+        artwork: sound.artwork_url.filter(|url| url.starts_with("https://")),
+    })
 }

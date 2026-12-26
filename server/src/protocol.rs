@@ -295,6 +295,8 @@ pub struct ImportResponse {
     pub needs_client_expansion: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub playlist_url: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub track_probe_url: Option<String>,
 }
 
 /// Track metadata resolved from SoundCloud, before it becomes a queue entry.

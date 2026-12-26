@@ -210,6 +210,21 @@ mod tests {
     }
 
     #[test]
+    fn canonicalizes_track_shared_from_playlist() {
+        assert_eq!(
+            page_url(concat!(
+                "https://soundcloud.com/jupi_n3dslp/vodopad-tigry-i-baba-prod-by",
+                "?in=5pos_nyasha/sets/untitled-playlist-4&si=example",
+                "&utm_source=clipboard&utm_medium=text&utm_campaign=social_sharing"
+            )),
+            (
+                "https://soundcloud.com/jupi_n3dslp/vodopad-tigry-i-baba-prod-by".into(),
+                Kind::Track
+            )
+        );
+    }
+
+    #[test]
     fn recognizes_sets_and_secret_links() {
         assert_eq!(
             page_url("https://soundcloud.com/forss/sets/soulhack?si=x"),

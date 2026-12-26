@@ -148,6 +148,7 @@ export interface ImportResult {
   revision: number;
   needsClientExpansion?: boolean;
   playlistUrl?: string;
+  trackProbeUrl?: string;
 }
 
 

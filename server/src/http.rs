@@ -151,10 +151,10 @@ fn import_error(e: ImportError, max_tracks: usize) -> ApiError {
             "bad_url",
             "Нужна ссылка на трек, плейлист или альбом SoundCloud",
         ),
-        ImportError::NotFound => ApiError::new(
+        ImportError::NotFound | ImportError::EmbedForbidden => ApiError::new(
             StatusCode::NOT_FOUND,
             "not_found",
-            "SoundCloud ничего не нашёл по этой ссылке — возможно, трек удалён или закрыт",
+            "SoundCloud не предоставил данные по этой ссылке. Трек мог быть удалён, скрыт или закрыт для встраивания.",
         ),
         ImportError::Unsupported => ApiError::new(
             StatusCode::UNPROCESSABLE_ENTITY,
@@ -316,6 +316,19 @@ async fn import(
                 revision: lookup.revision,
                 needs_client_expansion: true,
                 playlist_url: Some(playlist_url),
+                track_probe_url: None,
+            }));
+        }
+        Resolved::NeedsTrackProbe { track_url } => {
+            return Ok(Json(ImportResponse {
+                added: 0,
+                collection: None,
+                unavailable: Vec::new(),
+                missing: 0,
+                revision: lookup.revision,
+                needs_client_expansion: false,
+                playlist_url: None,
+                track_probe_url: Some(track_url),
             }));
         }
         Resolved::Tracks {
